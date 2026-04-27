@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/meituan_recommend?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+    username: root
+    password: 250684
+  redis:
+    host: localhost
+    port: 6379
+    database: 0
+    timeout: 3000ms
+    password: 123
+
+gorse:
+  default-strategy: classic
+  recommendation-cache-ttl-seconds: 30
+  retry-times: 3
+  retry-interval-millis: 500
+  classic:
+    base-url: http://localhost:8088
+    api-key: gorse-demo-api-key
+  llm:
+    base-url: http://localhost:8089
+    api-key: gorse-demo-api-key
