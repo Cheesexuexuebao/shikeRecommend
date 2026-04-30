@@ -531,6 +531,127 @@ Invoke-RestMethod -Headers @{ 'X-API-Key'='gorse-demo-api-key' } "http://localho
 
 ---
 
+## 离线评测脚本
+
+项目提供了一个近线离线评测脚本，用于基于当前数据库中的用户行为数据，直接评测 `classic` 和 `llm` 两种推荐策略。
+
+脚本位置：
+
+- [scripts/offline-eval.ps1](scripts/offline-eval.ps1)
+
+### 当前支持的指标
+
+- `Precision@K`
+- `Recall@K`
+- `HitRate@K`
+- `NDCG@K`
+- `MRR@K`
+- `Coverage@K`
+
+### 评测逻辑
+
+当前版本属于“近线离线评测”：
+
+- 从 `user_behavior` 表读取用户行为
+- 将 `buy`、`cart`、`like` 作为正反馈
+- 调用当前系统的推荐接口获取 TopK 结果
+- 将推荐结果与正反馈集合做匹配，计算指标
+
+### 运行方式
+
+评测 classic：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\offline-eval.ps1 -Strategy classic -TopK 10 -Mode all_positive
+```
+
+评测 llm：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\offline-eval.ps1 -Strategy llm -TopK 10 -Mode all_positive
+```
+
+同时评测两种策略：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\offline-eval.ps1 -Strategy all -TopK 10 -Mode all_positive
+```
+
+### 参数说明
+
+- `Strategy`
+  - `classic`
+  - `llm`
+  - `all`
+
+- `TopK`
+  - 推荐前 K 个商品进行评测，例如 `10`
+
+- `Mode`
+  - `all_positive`
+    使用用户全部正反馈商品作为真实集合
+  - `latest_positive`
+    只使用用户最近一次正反馈商品作为真实集合
+
+例如：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\offline-eval.ps1 -Strategy llm -TopK 10 -Mode latest_positive
+```
+
+### 输出结果
+
+脚本会：
+
+1. 在控制台打印 JSON 结果
+2. 自动把结果保存到 `target` 目录
+
+例如：
+
+- `target/offline-eval-classic-k10-all_positive.json`
+- `target/offline-eval-llm-k10-latest_positive.json`
+
+### 结果字段说明
+
+- `totalUsers`
+  数据集中用户总数
+- `evaluatedUsers`
+  实际参与评测的用户数
+- `precisionAtK`
+  前 K 个推荐里命中的比例
+- `recallAtK`
+  真实正样本被召回的比例
+- `hitRateAtK`
+  前 K 个推荐中至少命中 1 个正样本的比例
+- `ndcgAtK`
+  排序质量指标，命中位置越靠前越高
+- `mrrAtK`
+  第一个命中结果越靠前越高
+- `coverageAtK`
+  推荐结果覆盖商品的比例
+- `samples`
+  部分示例用户的真实商品与推荐商品对比
+
+### 使用建议
+
+如果你用于论文实验，建议至少跑两组：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\offline-eval.ps1 -Strategy classic -TopK 10 -Mode latest_positive
+powershell -ExecutionPolicy Bypass -File .\scripts\offline-eval.ps1 -Strategy llm -TopK 10 -Mode latest_positive
+```
+
+然后对比：
+
+- `HitRate@10`
+- `NDCG@10`
+- `MRR@10`
+- `Coverage@10`
+
+这样可以比较直观地说明 classic 与 llm 两种策略的差异。
+
+---
+
 ## 默认端口
 
 - Spring Boot：`8080`
