@@ -1,5 +1,9 @@
 import http from './http'
 
+export function getAvailableStrategies() {
+  return http.get('/recommend/strategies')
+}
+
 export function getUserRecommendations(userId, n = 10, strategy = 'classic') {
   return http.get(`/recommend/user/${userId}`, {
     params: { n, strategy }

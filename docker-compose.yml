@@ -1,0 +1,179 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --default-authentication-plugin=mysql_native_password
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: 250684
+      MYSQL_DATABASE: meituan_recommend
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql:/bootstrap/sql:ro
+      - ./docker/mysql/init/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p250684"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  redis:
+    image: redis:7.2-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "123", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "123", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis-stack:
+    image: redis/redis-stack-server:latest
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis-stack-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  gorse:
+    image: zhenghaoz/gorse-in-one
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis-stack:
+        condition: service_healthy
+    command: ["-c", "/etc/gorse/config.toml"]
+    ports:
+      - "8086:8086"
+      - "8088:8088"
+    volumes:
+      - gorse-classic-data:/var/lib/gorse
+      - ./docker/gorse/config.docker.toml:/etc/gorse/config.toml:ro
+
+  gorse-llm:
+    image: zhenghaoz/gorse-in-one
+    restart: unless-stopped
+    profiles: ["llm"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis-stack:
+        condition: service_healthy
+    command: ["-c", "/etc/gorse/config.toml"]
+    environment:
+      GORSE_RERANKER_URL: ${JINA_RERANKER_URL:-https://api.jina.ai/v1/rerank}
+      GORSE_RERANKER_AUTH_TOKEN: ${JINA_API_KEY:-replace-with-your-jina-api-key}
+      GORSE_RERANKER_MODEL: ${JINA_RERANKER_MODEL:-jina-reranker-v3}
+    ports:
+      - "8096:8086"
+      - "8089:8088"
+    volumes:
+      - gorse-llm-data:/var/lib/gorse
+      - ./docker/gorse/config-llm.docker.toml:/etc/gorse/config.toml:ro
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      gorse:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: meituan_recommend
+      DB_USERNAME: root
+      DB_PASSWORD: 250684
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: 123
+      GORSE_CLASSIC_BASE_URL: http://gorse:8088
+      GORSE_CLASSIC_API_KEY: gorse-demo-api-key
+      GORSE_LLM_BASE_URL: ${GORSE_LLM_BASE_URL:-}
+      GORSE_LLM_API_KEY: ${GORSE_LLM_API_KEY:-gorse-demo-api-key}
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "5173:80"
+
+  gorse-sync:
+    image: curlimages/curl:8.7.1
+    restart: "no"
+    depends_on:
+      backend:
+        condition: service_started
+      gorse:
+        condition: service_started
+    command:
+      - sh
+      - -c
+      - |
+        until curl -fsS http://backend:8080/api/products > /dev/null; do
+          echo "waiting for backend";
+          sleep 5;
+        done;
+        until curl -fsS -X POST "http://backend:8080/recommend/sync/gorse?strategy=classic" > /dev/null; do
+          echo "waiting for classic gorse sync";
+          sleep 5;
+        done
+
+  gorse-sync-llm:
+    image: curlimages/curl:8.7.1
+    restart: "no"
+    profiles: ["llm"]
+    depends_on:
+      backend:
+        condition: service_started
+      gorse-llm:
+        condition: service_started
+    command:
+      - sh
+      - -c
+      - |
+        until curl -fsS http://backend:8080/api/products > /dev/null; do
+          echo "waiting for backend";
+          sleep 5;
+        done;
+        until curl -fsS -X POST "http://backend:8080/recommend/sync/gorse?strategy=llm" > /dev/null; do
+          echo "waiting for llm gorse sync";
+          sleep 5;
+        done
+
+volumes:
+  mysql-data:
+  redis-data:
+  redis-stack-data:
+  gorse-classic-data:
+  gorse-llm-data:

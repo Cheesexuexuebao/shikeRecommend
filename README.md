@@ -113,10 +113,16 @@ Vue3 前端提供：
 
 ```text
 demo
+├── .env.example
+├── docker-compose.yml
+├── Dockerfile
 ├── config.toml
 ├── config-llm.example.toml
 ├── pom.xml
 ├── README.md
+├── docker
+│   ├── gorse
+│   └── mysql
 ├── sql
 │   ├── mock_takeout_data.sql
 │   └── schema.sql
@@ -128,10 +134,91 @@ demo
 │       ├── java
 │       └── resources
 └── frontend
+    ├── Dockerfile
+    ├── nginx.conf
     ├── package.json
     ├── vite.config.js
     └── src
 ```
+
+---
+
+## Docker 一键运行
+
+如果你希望在“只有 Docker / Docker Compose”的环境里直接跑通项目，现在可以直接使用仓库中的容器编排文件。
+
+### 经典推荐模式
+
+首次启动：
+
+```powershell
+docker compose up -d --build
+```
+
+访问地址：
+
+- 前端：`http://localhost:5173`
+- 后端：`http://localhost:8080`
+- Gorse Classic：`http://localhost:8088`
+
+这个流程会自动完成：
+
+- MySQL 初始化导表和模拟数据
+- Redis / Redis Stack 启动
+- Gorse Classic 启动
+- Spring Boot 后端构建并启动
+- Vue 前端构建并启动
+- 历史数据自动同步到 Gorse Classic
+
+### 启用 LLM 重排（可选）
+
+1. 复制环境变量模板：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+2. 编辑 `.env`，至少填入你自己的 `JINA_API_KEY`
+3. 启动 LLM profile：
+
+```powershell
+docker compose --profile llm up -d --build
+```
+
+启用后会额外启动：
+
+- `gorse-llm`
+- `gorse-sync-llm`
+
+同时前端会自动显示 `LLM 重排` 策略切换。
+
+### 常用命令
+
+查看日志：
+
+```powershell
+docker compose logs -f backend
+docker compose logs -f gorse
+docker compose logs -f frontend
+```
+
+停止服务：
+
+```powershell
+docker compose down
+```
+
+如果你想连数据库和缓存数据一起清空后重来：
+
+```powershell
+docker compose down -v
+```
+
+说明：
+
+- MySQL 初始化脚本只会在数据卷第一次创建时自动执行
+- `classic` 模式开箱即用
+- `llm` 模式依赖外部 Jina API Key
 
 ---
 

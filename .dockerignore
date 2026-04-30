@@ -1,0 +1,9 @@
+.git
+.vscode
+target
+frontend/node_modules
+frontend/dist
+config-llm.toml
+*.doc
+*.docx
+~$*

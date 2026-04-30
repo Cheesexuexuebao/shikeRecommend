@@ -1,0 +1,73 @@
+[database]
+data_store = "mysql://root:250684@tcp(mysql:3306)/meituan_recommend?parseTime=true"
+cache_store = "redis://redis-stack:6379/0"
+table_prefix = "gorse_llm_"
+data_table_prefix = "gorse_llm_data_"
+
+[master]
+host = "0.0.0.0"
+port = 8086
+http_host = "0.0.0.0"
+http_port = 8088
+n_jobs = 1
+
+[server]
+api_key = "gorse-demo-api-key"
+default_n = 10
+auto_insert_user = true
+auto_insert_item = true
+cache_expire = "10s"
+
+[recommend]
+cache_size = 100
+cache_expire = "12h"
+context_size = 20
+
+[recommend.data_source]
+positive_feedback_types = ["buy", "cart", "like"]
+read_feedback_types = ["click"]
+positive_feedback_ttl = 0
+item_ttl = 0
+
+[[recommend.non-personalized]]
+name = "popular"
+score = "count(feedback)"
+
+[[recommend.item-to-item]]
+name = "neighbors"
+type = "users"
+
+[[recommend.user-to-user]]
+name = "neighbors"
+type = "items"
+
+[recommend.collaborative]
+type = "none"
+
+[recommend.ranker]
+type = "llm"
+recommenders = ["item-to-item/neighbors", "user-to-user/neighbors", "non-personalized/popular", "latest"]
+query_template = """
+You are a food delivery recommendation reranker.
+User historical feedback:
+{% for item in feedback -%}
+- feedback_type: {{ item.FeedbackType }}, content: {{ item.Comment }}
+{% endfor -%}
+
+Re-rank the candidate items by the probability that the user will click, like, add to cart, or buy.
+Prefer category fit, taste consistency, price similarity, merchant relevance, and recent strong feedback.
+"""
+document_template = """
+{{ item.Comment | replace(",", " ") | replace("\n", " ") }}
+"""
+
+[recommend.ranker.reranker_api]
+url = "https://api.jina.ai/v1/rerank"
+auth_token = "replace-with-your-jina-api-key"
+model = "jina-reranker-v3"
+
+[recommend.fallback]
+recommenders = ["item-to-item/neighbors", "non-personalized/popular", "latest"]
+
+[blob]
+uri = "/var/lib/gorse/blob"

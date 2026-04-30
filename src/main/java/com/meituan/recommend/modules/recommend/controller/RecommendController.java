@@ -3,6 +3,7 @@ package com.meituan.recommend.modules.recommend.controller;
 import com.meituan.recommend.common.model.PageResult;
 import com.meituan.recommend.common.result.Result;
 import com.meituan.recommend.modules.product.entity.Product;
+import com.meituan.recommend.modules.recommend.config.GorseProperties;
 import com.meituan.recommend.modules.recommend.dto.GorseSyncSummary;
 import com.meituan.recommend.modules.recommend.dto.RecommendProductVO;
 import com.meituan.recommend.modules.recommend.service.GorseSyncService;
@@ -22,11 +23,19 @@ public class RecommendController {
 
     private final RecommendationService recommendationService;
     private final GorseSyncService gorseSyncService;
+    private final GorseProperties gorseProperties;
 
     public RecommendController(RecommendationService recommendationService,
-                               GorseSyncService gorseSyncService) {
+                               GorseSyncService gorseSyncService,
+                               GorseProperties gorseProperties) {
         this.recommendationService = recommendationService;
         this.gorseSyncService = gorseSyncService;
+        this.gorseProperties = gorseProperties;
+    }
+
+    @GetMapping("/strategies")
+    public Result<List<String>> getAvailableStrategies() {
+        return Result.success(gorseProperties.getAvailableStrategies());
     }
 
     @GetMapping("/user/{userId}")

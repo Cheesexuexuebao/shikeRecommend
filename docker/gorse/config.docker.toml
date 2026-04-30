@@ -1,0 +1,54 @@
+[database]
+data_store = "mysql://root:250684@tcp(mysql:3306)/meituan_recommend?parseTime=true"
+cache_store = "redis://redis-stack:6379/0"
+table_prefix = "gorse_"
+data_table_prefix = "gorse_data_"
+
+[master]
+host = "0.0.0.0"
+port = 8086
+http_host = "0.0.0.0"
+http_port = 8088
+n_jobs = 1
+
+[server]
+api_key = "gorse-demo-api-key"
+default_n = 10
+auto_insert_user = true
+auto_insert_item = true
+cache_expire = "10s"
+
+[recommend]
+cache_size = 100
+cache_expire = "72h"
+
+[recommend.data_source]
+positive_feedback_types = ["buy", "cart", "like"]
+read_feedback_types = ["click"]
+positive_feedback_ttl = 0
+item_ttl = 0
+
+[[recommend.non-personalized]]
+name = "popular"
+score = "count(feedback)"
+
+[[recommend.item-to-item]]
+name = "neighbors"
+type = "users"
+
+[[recommend.user-to-user]]
+name = "neighbors"
+type = "items"
+
+[recommend.collaborative]
+type = "none"
+
+[recommend.ranker]
+type = "none"
+recommenders = ["user-to-user/neighbors"]
+
+[recommend.fallback]
+recommenders = ["item-to-item/neighbors", "non-personalized/popular", "latest"]
+
+[blob]
+uri = "/var/lib/gorse/blob"
